@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ShiftPulse — Autonomous Maintenance &amp; Incident Log-Triage Agent</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    .drop-active {
+      border-color: #0284c7 !important;
+      background-color: #f0f9ff !important;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 antialiased min-h-screen flex flex-col">
+
+  <!-- Top Navigation -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-amber-600 text-white flex items-center justify-center shadow-sm">
+          <i data-lucide="zap" class="w-6 h-6"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-lg font-bold tracking-tight text-slate-900">ShiftPulse</h1>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200">
+              Incident Log-Triage Agent
+            </span>
+          </div>
+          <p class="text-xs text-slate-500 hidden md:block">Turn messy WhatsApp handovers &amp; CSV exports into prioritized maintenance triage</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2.5">
+        <button
+          id="modeStatusBtn"
+          type="button"
+          class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer"
+          title="Configure Gemini 2.5 Flash API Key"
+        >
+          <span id="modeDot" class="w-2 h-2 rounded-full"></span>
+          <span id="modeLabel">Instant Demo Mode</span>
+        </button>
+
+        <button
+          id="openSettingsBtn"
+          type="button"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 transition-colors cursor-pointer"
+          aria-label="Gemini API Settings"
+        >
+          <i data-lucide="key-round" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">API Key</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- Hero Banner -->
+    <section class="bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 rounded-2xl p-5 sm:p-6 text-white shadow-md flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div class="space-y-1.5 max-w-3xl">
+        <div class="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-amber-400">
+          <i data-lucide="shield-alert" class="w-3.5 h-3.5"></i>
+          Zero-Blindspot Shift Handover Triage
+        </div>
+        <h2 class="text-xl sm:text-2xl font-bold tracking-tight">
+          Surface Critical Hazards Buried in Routine Shift Chatter
+        </h2>
+        <p class="text-sm text-slate-300 leading-relaxed">
+          Drop a <code class="text-amber-300">.csv</code> / <code class="text-amber-300">.txt</code> log or paste raw WhatsApp handover notes. ShiftPulse extracts distinct incidents, classifies <span class="text-red-300 font-semibold">Critical</span> / <span class="text-amber-300 font-semibold">Warning</span> / <span class="text-emerald-300 font-semibold">Routine</span> severity, tags affected components, and builds an actionable supervisor checklist.
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+        <button
+          id="loadSampleBtn"
+          type="button"
+          class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-sm transition-colors cursor-pointer"
+        >
+          <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+          Load Messy Shift Log Sample
+        </button>
+        <button
+          id="clearAllBtn"
+          type="button"
+          class="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-sm font-medium bg-white/10 hover:bg-white/20 text-white border border-white/15 transition-colors cursor-pointer"
+        >
+          <i data-lucide="trash-2" class="w-4 h-4"></i>
+          Clear
+        </button>
+      </div>
+    </section>
+
+    <!-- KPI Strip -->
+    <section aria-label="Triage Summary Metrics" class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex items-center justify-between">
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Incidents</p>
+          <p id="kpiTotal" class="text-3xl font-bold text-slate-900 mt-1">0</p>
+        </div>
+        <div class="w-10 h-10 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center">
+          <i data-lucide="layers" class="w-5 h-5"></i>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex items-center justify-between">
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Critical Hazards</p>
+          <p id="kpiCritical" class="text-3xl font-bold text-red-600 mt-1">0</p>
+        </div>
+        <div class="w-10 h-10 rounded-lg bg-red-50 text-red-600 flex items-center justify-center">
+          <i data-lucide="alert-octagon" class="w-5 h-5"></i>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex items-center justify-between">
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Warnings</p>
+          <p id="kpiWarning" class="text-3xl font-bold text-amber-600 mt-1">0</p>
+        </div>
+        <div class="w-10 h-10 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
+          <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex items-center justify-between">
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Checklist Done</p>
+          <p id="kpiChecklist" class="text-3xl font-bold text-emerald-600 mt-1">0/0</p>
+        </div>
+        <div class="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+          <i data-lucide="check-square" class="w-5 h-5"></i>
+        </div>
+      </div>
+    </section>
+
+    <!-- Input & File Parsing Layer + Chart -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <!-- Left: File Drop + Raw Log Paste (7 cols) -->
+      <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+          <div class="flex items-center gap-2">
+            <i data-lucide="upload-cloud" class="w-5 h-5 text-amber-600"></i>
+            <h3 class="font-bold text-slate-900">Shift Log &amp; CSV Ingestion</h3>
+          </div>
+          <span id="fileBadge" class="hidden text-xs font-medium px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200"></span>
+        </div>
+
+        <div class="p-5 space-y-4">
+          <!-- Drag and Drop Zone -->
+          <div
+            id="dropZone"
+            class="border-2 border-dashed border-slate-300 rounded-xl p-4 text-center hover:border-slate-400 transition-colors cursor-pointer bg-slate-50/50"
+          >
+            <input id="fileInput" type="file" accept=".csv,.txt,text/csv,text/plain" class="hidden" />
+            <div class="flex flex-col sm:flex-row items-center justify-center gap-3">
+              <div class="w-10 h-10 rounded-full bg-white border border-slate-200 text-slate-600 flex items-center justify-center shadow-xs">
+                <i data-lucide="file-up" class="w-5 h-5"></i>
+              </div>
+              <div class="text-left">
+                <p class="text-sm font-semibold text-slate-800">
+                  Drag &amp; drop <code class="text-amber-700">.csv</code> or <code class="text-amber-700">.txt</code> here, or <span class="text-sky-600 underline">browse file</span>
+                </p>
+                <p class="text-xs text-slate-500">Supports WhatsApp exports, equipment CSVs, and plain-text shift logs</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Raw Log Paste Area -->
+          <div>
+            <label for="rawLogInput" class="block text-xs font-semibold text-slate-700 mb-1.5">
+              Raw Shift Handover Notes / Log Lines
+            </label>
+            <textarea
+              id="rawLogInput"
+              rows="7"
+              placeholder="Paste WhatsApp shift messages, maintenance logs, or CSV rows here...&#10;Example: [22:14] Line 3 Conveyor: Bearing temp 112C, smelling burnt grease — needs immediate LOTO!"
+              class="w-full px-3.5 py-2.5 text-sm font-mono rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500 bg-white"
+            ></textarea>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <span id="inputLineCount" class="text-xs text-slate-500">0 lines ready</span>
+            <button
+              id="runTriageBtn"
+              type="button"
+              class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold bg-slate-900 hover:bg-slate-800 text-white shadow-sm transition-colors cursor-pointer disabled:opacity-60"
+            >
+              <i data-lucide="sparkles" class="w-4 h-4 text-amber-400"></i>
+              <span id="runTriageText">Run Autonomous Triage</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Severity Breakdown Chart (5 cols) -->
+      <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h3 class="font-bold text-slate-900 text-sm">Severity Breakdown</h3>
+            <p class="text-xs text-slate-500">Dynamic distribution across triaged incidents</p>
+          </div>
+          <i data-lucide="bar-chart-3" class="w-4 h-4 text-slate-400"></i>
+        </div>
+        <div class="relative h-64">
+          <canvas id="severityChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Autonomous Triage Output: Incidents + Interactive Checklist -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- Incident Cards / Triage Feed (7 cols) -->
+      <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3 bg-slate-50/70">
+          <div class="flex items-center gap-2">
+            <i data-lucide="list-filter" class="w-5 h-5 text-amber-600"></i>
+            <div>
+              <h3 class="font-bold text-slate-900">Triaged Incidents</h3>
+              <p class="text-xs text-slate-500">Prioritized by operational &amp; safety risk</p>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="sortSelect" aria-label="Sort incidents" class="text-xs font-medium border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-amber-500">
+              <option value="severity">Sort: Severity (Critical first)</option>
+              <option value="component">Sort: Component / Dept</option>
+            </select>
+
+            <div class="flex items-center gap-1 text-xs">
+              <button type="button" data-filter="ALL" class="filter-btn px-2.5 py-1 rounded-lg font-semibold bg-slate-900 text-white cursor-pointer">All</button>
+              <button type="button" data-filter="Critical" class="filter-btn px-2.5 py-1 rounded-lg font-semibold bg-red-50 text-red-700 hover:bg-red-100 cursor-pointer">Critical</button>
+              <button type="button" data-filter="Warning" class="filter-btn px-2.5 py-1 rounded-lg font-semibold bg-amber-50 text-amber-700 hover:bg-amber-100 cursor-pointer">Warning</button>
+              <button type="button" data-filter="Routine" class="filter-btn px-2.5 py-1 rounded-lg font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 cursor-pointer">Routine</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="incidentList" class="divide-y divide-slate-100 max-h-[540px] overflow-y-auto">
+          <div class="p-10 text-center space-y-2">
+            <div class="w-12 h-12 rounded-full bg-slate-100 text-slate-400 mx-auto flex items-center justify-center">
+              <i data-lucide="inbox" class="w-6 h-6"></i>
+            </div>
+            <p class="text-sm font-semibold text-slate-700">No Triaged Incidents Yet</p>
+            <p class="text-xs text-slate-500 max-w-sm mx-auto">
+              Click <strong>"Load Messy Shift Log Sample"</strong> above and run triage to see Critical hazards surface automatically.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Interactive Shift Action Checklist (5 cols) -->
+      <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+          <div class="flex items-center gap-2">
+            <i data-lucide="clipboard-check" class="w-5 h-5 text-emerald-600"></i>
+            <div>
+              <h3 class="font-bold text-slate-900">Shift Action Checklist</h3>
+              <p class="text-xs text-slate-500">Track supervisor sign-off during handover</p>
+            </div>
+          </div>
+          <button
+            id="resetChecklistBtn"
+            type="button"
+            class="text-xs font-semibold text-slate-600 hover:text-slate-900 px-2 py-1 rounded-md hover:bg-slate-200/60 cursor-pointer"
+          >
+            Reset Checks
+          </button>
+        </div>
+
+        <div id="checklistContainer" class="p-4 space-y-2.5 max-h-[540px] overflow-y-auto">
+          <p class="text-xs text-slate-400 italic text-center py-8">
+            Prioritized action items will appear here after running triage.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Supervisor Handover Summary & Export -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3 bg-slate-50/70">
+        <div class="flex items-center gap-2">
+          <i data-lucide="file-text" class="w-5 h-5 text-slate-700"></i>
+          <div>
+            <h3 class="font-bold text-slate-900">Supervisor Handover Summary</h3>
+            <p class="text-xs text-slate-500">Structured brief grouped by urgency &amp; immediate actions</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button
+            id="copySummaryBtn"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white cursor-pointer"
+          >
+            <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+            <span id="copyBtnText">Copy Summary</span>
+          </button>
+          <button
+            id="downloadTxtBtn"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer"
+          >
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            Download .txt
+          </button>
+        </div>
+      </div>
+      <div class="p-5">
+        <pre id="handoverSummaryBox" class="whitespace-pre-wrap font-mono text-xs bg-slate-900 text-slate-100 p-4 rounded-xl leading-relaxed border border-slate-800 min-h-[140px]">Run triage on a shift log to generate the Supervisor Handover Summary.</pre>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="bg-white border-t border-slate-200 py-4 mt-8">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+      <span>ShiftPulse &bull; Autonomous Maintenance &amp; Incident Log-Triage Agent</span>
+      <span>Dual-Mode Engine: Instant Demo + Gemini 2.5 Flash</span>
+    </div>
+  </footer>
+
+  <!-- Gemini API Key Modal -->
+  <div id="settingsModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full overflow-hidden border border-slate-200">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+        <div class="flex items-center gap-2">
+          <i data-lucide="cpu" class="w-5 h-5 text-amber-600"></i>
+          <h3 id="settingsTitle" class="font-bold text-slate-900">Gemini 2.5 Flash Settings</h3>
+        </div>
+        <button id="closeSettingsBtn" type="button" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg cursor-pointer" aria-label="Close modal">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4">
+        <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed">
+          <strong>Instant Demo Mode</strong> runs automatically when no API key is set. Add a Google Gemini API key below to enable live <strong>gemini-2.5-flash</strong> log extraction and handover synthesis.
+        </div>
+
+        <div>
+          <label for="apiKeyInput" class="block text-xs font-semibold text-slate-700 mb-1">Gemini API Key (saved in localStorage)</label>
+          <input
+            id="apiKeyInput"
+            type="password"
+            placeholder="AIzaSy..."
+            class="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-amber-500"
+          />
+          <p class="text-[11px] text-slate-500 mt-1">Sent directly from your browser to Google Generative Language API.</p>
+        </div>
+
+        <div id="apiTestStatus" class="hidden text-xs p-2.5 rounded-lg"></div>
+      </div>
+
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between gap-2">
+        <button id="clearKeyBtn" type="button" class="text-xs font-semibold text-red-600 hover:text-red-700 px-2 py-1.5 cursor-pointer">Remove Key</button>
+        <div class="flex items-center gap-2">
+          <button id="testKeyBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 cursor-pointer">Test Key</button>
+          <button id="saveKeyBtn" type="button" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white cursor-pointer">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg text-xs font-semibold bg-slate-900 text-white border border-slate-700">
+    <i data-lucide="info" class="w-4 h-4 text-amber-400 shrink-0"></i>
+    <span id="toastMessage"></span>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
